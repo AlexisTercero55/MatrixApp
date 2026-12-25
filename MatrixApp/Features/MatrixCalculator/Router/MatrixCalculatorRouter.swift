@@ -2,8 +2,8 @@ import Foundation
 
 @MainActor
 enum MatrixCalculatorRouter {
-    static func makePresenter() -> MatrixCalculatorPresenter {
+    static func makePresenter(for operation: MatrixOperation) -> MatrixCalculatorPresenter {
         let interactor = MatrixMultiplicationInteractor()
-        return MatrixCalculatorPresenter(interactor: interactor)
+        return MatrixCalculatorPresenter(operation: operation, interactor: interactor)
     }
 }

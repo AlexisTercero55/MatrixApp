@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Xcode user-specific settings and local build products
+**/xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+
+# Swift Package Manager local artifacts
+.build/
+.swiftpm/

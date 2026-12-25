@@ -4,14 +4,16 @@ import SwiftUI
 @Observable
 @MainActor
 final class MatrixCalculatorPresenter {
+    let operation: MatrixOperation
     private(set) var firstInput = [["1", "2"], ["3", "4"]]
     private(set) var secondInput = [["5", "6"], ["7", "8"]]
-    private(set) var result: Matrix?
+    private(set) var result: MatrixOperationResult?
     private(set) var statusMessage: LocalizedStringResource?
 
-    private let interactor: any MatrixMultiplicationInteracting
+    private let interactor: any MatrixOperationsInteracting
 
-    init(interactor: any MatrixMultiplicationInteracting) {
+    init(operation: MatrixOperation, interactor: any MatrixOperationsInteracting) {
+        self.operation = operation
         self.interactor = interactor
     }
 
@@ -33,20 +35,30 @@ final class MatrixCalculatorPresenter {
         statusMessage = nil
     }
 
-    func multiplyMatrices() {
-        guard let firstMatrix = parse(firstInput), let secondMatrix = parse(secondInput) else {
+    func performOperation() {
+        guard let firstMatrix = parse(firstInput),
+              !operation.usesTwoMatrices || parse(secondInput) != nil else {
             result = nil
             statusMessage = "Enter a valid number in every cell."
             return
         }
 
-        switch interactor.multiply(firstMatrix, by: secondMatrix) {
-        case .success(let product):
-            result = product
-            statusMessage = "Product calculated successfully."
+        let secondMatrix = operation.usesTwoMatrices ? parse(secondInput) : nil
+        switch interactor.perform(operation, first: firstMatrix, second: secondMatrix) {
+        case .success(let operationResult):
+            result = operationResult
+            statusMessage = "Calculation completed successfully."
         case .failure(.incompatibleDimensions):
             result = nil
-            statusMessage = "The number of columns in Matrix A must match the rows in Matrix B."
+            statusMessage = operation == .product
+                ? "The number of columns in Matrix A must match the rows in Matrix B."
+                : "The matrices must have matching 2 × 2 dimensions."
+        case .failure(.nonRealEigenvalues):
+            result = nil
+            statusMessage = "This matrix has complex eigenvalues and cannot be diagonalized over the real numbers."
+        case .failure(.notDiagonalizable):
+            result = nil
+            statusMessage = "This matrix does not have enough independent eigenvectors to be diagonalized."
         }
     }
 
@@ -63,7 +75,8 @@ final class MatrixCalculatorPresenter {
         for row in input {
             var parsedRow: [Double] = []
             for value in row {
-                guard let number = Double(value), number.isFinite else { return nil }
+                guard let number = try? Double(value, format: .number, lenient: true),
+                      number.isFinite else { return nil }
                 parsedRow.append(number)
             }
             parsedRows.append(parsedRow)

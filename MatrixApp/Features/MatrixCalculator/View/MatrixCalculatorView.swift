@@ -9,26 +9,41 @@ struct MatrixCalculatorView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    MatrixWelcomeCard()
-                    MatrixPageTitle()
+                    MatrixPageTitle(
+                        title: presenter.operation.title,
+                        subtitle: presenter.operation.subtitle
+                    )
 
-                    HStack(alignment: .top, spacing: 12) {
+                    if presenter.operation.usesTwoMatrices {
+                        HStack(alignment: .top, spacing: 12) {
+                            MatrixEditorCard(
+                                operand: .first,
+                                title: "Matrix A",
+                                tint: MatrixPalette.teal,
+                                presenter: presenter
+                            )
+                            MatrixEditorCard(
+                                operand: .second,
+                                title: "Matrix B",
+                                tint: MatrixPalette.blue,
+                                presenter: presenter
+                            )
+                        }
+                    } else {
                         MatrixEditorCard(
                             operand: .first,
                             title: "Matrix A",
                             tint: MatrixPalette.teal,
                             presenter: presenter
                         )
-                        MatrixEditorCard(
-                            operand: .second,
-                            title: "Matrix B",
-                            tint: MatrixPalette.blue,
-                            presenter: presenter
-                        )
                     }
 
-                    Button(action: presenter.multiplyMatrices) {
-                        Label("Multiply matrices", systemImage: "multiply")
+                    Button(action: presenter.performOperation) {
+                        Label {
+                            Text(presenter.operation.actionTitle)
+                        } icon: {
+                            Image(systemName: presenter.operation.symbol)
+                        }
                             .font(.headline)
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
@@ -36,7 +51,7 @@ struct MatrixCalculatorView: View {
                             .background(MatrixPalette.navy, in: RoundedRectangle(cornerRadius: 18))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Calculate the product of Matrix A and Matrix B")
+                    .accessibilityHint(presenter.operation.actionTitle)
 
                     if let statusMessage = presenter.statusMessage {
                         MatrixStatusMessage(
@@ -45,8 +60,11 @@ struct MatrixCalculatorView: View {
                         )
                     }
 
-                    MatrixResultPanel(result: presenter.result)
-                    MatrixTipCard()
+                    MatrixResultPanel(
+                        result: presenter.result,
+                        operationTitle: presenter.operation.title
+                    )
+                    MatrixTipCard(tip: presenter.operation.tip)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
@@ -56,49 +74,22 @@ struct MatrixCalculatorView: View {
             }
         }
         .tint(MatrixPalette.teal)
-    }
-}
-
-private struct MatrixWelcomeCard: View {
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "function")
-                .font(.title2.weight(.bold))
-                .foregroundStyle(MatrixPalette.navy)
-                .frame(width: 52, height: 52)
-                .background(MatrixPalette.mint, in: RoundedRectangle(cornerRadius: 16))
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("MATRIX LAB")
-                    .font(.caption.weight(.bold))
-                    .tracking(1.4)
-                    .foregroundStyle(MatrixPalette.mint)
-                Text("A focused space for matrix math.")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.82))
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .background(
-            LinearGradient(
-                colors: [MatrixPalette.navy, MatrixPalette.blue],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 24)
-        )
+        .navigationTitle(presenter.operation.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
     }
 }
 
 private struct MatrixPageTitle: View {
+    let title: LocalizedStringResource
+    let subtitle: LocalizedStringResource
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Multiply matrices")
+            Text(title)
                 .font(.title2.weight(.bold))
                 .foregroundStyle(MatrixPalette.ink)
-            Text("Enter your values to find the product.")
+            Text(subtitle)
                 .font(.subheadline)
                 .foregroundStyle(MatrixPalette.secondaryInk)
         }
@@ -164,6 +155,7 @@ private struct MatrixInputCell: View {
         TextField("0", text: textBinding)
             .font(.title3.weight(.semibold).monospacedDigit())
             .multilineTextAlignment(.center)
+            .keyboardType(.decimalPad)
             .padding(.vertical, 10)
             .background(MatrixPalette.cell, in: RoundedRectangle(cornerRadius: 10))
             .accessibilityLabel(accessibilityLabel)
@@ -196,7 +188,8 @@ private struct MatrixStatusMessage: View {
 }
 
 private struct MatrixResultPanel: View {
-    let result: Matrix?
+    let result: MatrixOperationResult?
+    let operationTitle: LocalizedStringResource
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -206,7 +199,7 @@ private struct MatrixResultPanel: View {
                         .font(.caption.weight(.bold))
                         .tracking(1.3)
                         .foregroundStyle(MatrixPalette.mint)
-                    Text("A × B")
+                    Text(operationTitle)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.white)
                 }
@@ -218,18 +211,21 @@ private struct MatrixResultPanel: View {
             }
 
             if let result {
-                VStack(spacing: 8) {
-                    ForEach(0..<result.rowCount, id: \.self) { row in
-                        HStack(spacing: 8) {
-                            ForEach(0..<result.columnCount, id: \.self) { column in
-                                Text(result[row, column], format: .number.precision(.fractionLength(0...2)))
-                                    .font(.title3.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                            }
-                        }
+                switch result {
+                case .matrix(let matrix):
+                    MatrixValueGrid(matrix: matrix)
+                case .determinant(let value):
+                    Text("det(A) = \(value, format: .number.precision(.fractionLength(0...8)))")
+                        .font(.largeTitle.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.vertical, 12)
+                case .diagonalization(let eigenvectors, let diagonal):
+                    VStack(alignment: .leading, spacing: 16) {
+                        MatrixValueGrid(title: "Eigenvectors P", matrix: eigenvectors)
+                        MatrixValueGrid(title: "Diagonal D", matrix: diagonal)
+                        Text("A = P D P⁻¹")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.8))
                     }
                 }
             } else {
@@ -245,7 +241,39 @@ private struct MatrixResultPanel: View {
     }
 }
 
+private struct MatrixValueGrid: View {
+    var title: LocalizedStringResource? = nil
+    let matrix: Matrix
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+
+            VStack(spacing: 8) {
+                ForEach(0..<matrix.rowCount, id: \.self) { row in
+                    HStack(spacing: 8) {
+                        ForEach(0..<matrix.columnCount, id: \.self) { column in
+                            Text(matrix[row, column], format: .number.precision(.fractionLength(0...6)))
+                                .font(.title3.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct MatrixTipCard: View {
+    let tip: LocalizedStringResource
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "lightbulb")
@@ -257,7 +285,7 @@ private struct MatrixTipCard: View {
                     .font(.caption.weight(.bold))
                     .tracking(1.1)
                     .foregroundStyle(MatrixPalette.ink)
-                Text("Each result cell is the dot product of one row and one column.")
+                Text(tip)
                     .font(.footnote)
                     .foregroundStyle(MatrixPalette.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
